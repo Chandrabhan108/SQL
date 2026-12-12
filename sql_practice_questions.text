@@ -1,0 +1,221 @@
+Here are hands-on practice exercises for the `parks_and_recreation` database (`employee_demographics`, `employee_salary`, and `parks_departments`). Try writing each query in MySQL Workbench before checking the solutions at the bottom.
+
+### Quick Schema Reference
+* **`employee_demographics`**: `employee_id`, `first_name`, `last_name`, `age`, `gender`, `birth_date`
+* **`employee_salary`**: `employee_id`, `first_name`, `last_name`, `occupation`, `salary`, `dept_id`
+* **`parks_departments`**: `department_id`, `department_name`
+
+---
+
+## Part 1: Beginner Fundamentals (`SELECT` through `LIMIT`)
+
+1. **Filtering & Pattern Matching (`WHERE`, `LIKE`)**:
+   Retrieve all columns from `employee_demographics` for employees born after `'1980-01-01'` whose `first_name` starts with `'A'` and has at least 4 characters total.
+2. **Logical Precedence (`AND`, `OR`)**:
+   Find all employees in `employee_demographics` who are either under `35` years old **and** `'Female'`, **or** over `50` years old (regardless of gender).
+3. **Aggregations & `HAVING`**:
+   From `employee_salary`, find each `occupation` that has an average salary greater than `50000`, excluding anyone whose `occupation` is `'Entrepreneur'`. Display the `occupation`, the count of employees in that role, and the average salary (aliased as `avg_salary`), sorted from highest to lowest `avg_salary`.
+4. **Pagination (`ORDER BY`, `LIMIT`)**:
+   Find the **3rd highest-paid** employee in `employee_salary` using `ORDER BY` and `LIMIT` with an offset.
+
+---
+
+## Part 2: Joins & Unions
+
+5. **Finding Missing Records (`RIGHT JOIN` / `LEFT JOIN`)**:
+   Write a query joining `employee_demographics` and `employee_salary` that shows **all** employees in `employee_salary`, even if they are missing from `employee_demographics` (like Ron Swanson, `employee_id = 2`). Filter the results to show *only* the employee(s) missing from `employee_demographics`.
+6. **Multi-Table `JOIN`**:
+   Display each employee's `first_name`, `last_name`, `age`, `occupation`, `salary`, and their `department_name` by joining all three tables (`employee_demographics`, `employee_salary`, and `parks_departments`).
+7. **Self Join**:
+   Using `employee_salary`, pair every employee with the employee who has an `employee_id` that is **2 higher** than theirs (e.g., `1` paired with `3`). Output `emp1`'s name and `emp2`'s name.
+8. **`UNION` Labeling**:
+   Create a single list of employees with `first_name`, `last_name`, and a custom `category` column:
+   * `'Under 35'` for employees in `employee_demographics` with `age < 35`
+   * `'High Earner'` for employees in `employee_salary` with `salary >= 70000`
+   Sort the combined result alphabetically by `first_name`.
+
+---
+
+## Part 3: Intermediate & Advanced SQL
+
+9. **String Functions**:
+   From `employee_demographics`, output a single `full_name` column (first and last name separated by a space), the length of their `full_name`, and their birth year extracted from `birth_date` using `SUBSTRING()` (or `LEFT()`).
+10. **`CASE` Statement**:
+    Using `employee_salary`, calculate a `projected_salary` column based on these rules:
+    * `dept_id = 1` (Parks and Recreation): **10% raise**
+    * `dept_id = 6` (Finance): **15% raise**
+    * All other departments (or `NULL`): **3% raise**
+11. **Subquery in `WHERE`**:
+    Without using a `JOIN`, retrieve `first_name`, `last_name`, and `birth_date` from `employee_demographics` for employees who work in the `'Public Works'` department (look up the `department_id` dynamically from `parks_departments` or `employee_salary`).
+12. **Window Functions (`RANK` & `AVG() OVER`)**:
+    Join `employee_demographics` and `employee_salary` to show each employee's `first_name`, `gender`, `salary`, the average salary for their `gender`, and their salary rank within their `gender` (from highest to lowest, using `DENSE_RANK()`).
+13. **Common Table Expression (CTE)**:
+    Using a CTE, calculate the average salary for each `dept_id` in `employee_salary`, then in the main query join that CTE to `parks_departments` to display `department_name` alongside the department's `avg_salary` (rounded or as-is), ordered from highest to lowest.
+14. **Stored Procedure with Parameter**:
+    Create a stored procedure named `get_dept_employees` that accepts a `p_dept_id INT` parameter and returns the `first_name`, `last_name`, `occupation`, and `salary` of all employees in that department. Call it for `dept_id = 1`.
+
+---
+
+## Solutions
+
+<details>
+<summary><strong>Click to reveal solutions for Part 1 (Beginner)</strong></summary>
+
+```sql
+-- 1. Filtering & Pattern Matching
+SELECT *
+FROM employee_demographics
+WHERE birth_date > '1980-01-01'
+  AND first_name LIKE 'A___%';
+
+-- 2. Logical Precedence
+SELECT *
+FROM employee_demographics
+WHERE (age < 35 AND gender = 'Female')
+   OR age > 50;
+
+-- 3. Aggregations & HAVING
+SELECT 
+    occupation, 
+    COUNT(*) AS emp_count, 
+    AVG(salary) AS avg_salary
+FROM employee_salary
+WHERE occupation != 'Entrepreneur'
+GROUP BY occupation
+HAVING AVG(salary) > 50000
+ORDER BY avg_salary DESC;
+
+-- 4. Pagination (3rd highest-paid)
+SELECT first_name, last_name, salary
+FROM employee_salary
+ORDER BY salary DESC
+LIMIT 2, 1;
+```
+
+</details>
+
+<details>
+<summary><strong>Click to reveal solutions for Part 2 (Joins & Unions)</strong></summary>
+
+```sql
+-- 5. Finding Missing Records
+SELECT sal.employee_id, sal.first_name, sal.last_name, sal.occupation
+FROM employee_demographics AS dem
+RIGHT JOIN employee_salary AS sal
+    ON dem.employee_id = sal.employee_id
+WHERE dem.employee_id IS NULL;
+
+-- 6. Multi-Table JOIN
+SELECT 
+    dem.first_name, 
+    dem.last_name, 
+    dem.age, 
+    sal.occupation, 
+    sal.salary, 
+    pd.department_name
+FROM employee_demographics AS dem
+INNER JOIN employee_salary AS sal
+    ON dem.employee_id = sal.employee_id
+INNER JOIN parks_departments AS pd
+    ON sal.dept_id = pd.department_id;
+
+-- 7. Self Join (ID + 2)
+SELECT 
+    emp1.employee_id AS emp1_id,
+    emp1.first_name AS emp1_name,
+    emp2.employee_id AS emp2_id,
+    emp2.first_name AS emp2_name
+FROM employee_salary AS emp1
+JOIN employee_salary AS emp2
+    ON emp1.employee_id + 2 = emp2.employee_id;
+
+-- 8. UNION Labeling
+SELECT first_name, last_name, 'Under 35' AS category
+FROM employee_demographics
+WHERE age < 35
+UNION
+SELECT first_name, last_name, 'High Earner' AS category
+FROM employee_salary
+WHERE salary >= 70000
+ORDER BY first_name;
+```
+
+</details>
+
+<details>
+<summary><strong>Click to reveal solutions for Part 3 (Intermediate & Advanced)</strong></summary>
+
+```sql
+-- 9. String Functions
+SELECT 
+    CONCAT(first_name, ' ', last_name) AS full_name,
+    LENGTH(CONCAT(first_name, ' ', last_name)) AS name_length,
+    SUBSTRING(birth_date, 1, 4) AS birth_year
+FROM employee_demographics;
+
+-- 10. CASE Statement
+SELECT 
+    first_name,
+    last_name,
+    dept_id,
+    salary,
+    CASE
+        WHEN dept_id = 1 THEN salary * 1.10
+        WHEN dept_id = 6 THEN salary * 1.15
+        ELSE salary * 1.03
+    END AS projected_salary
+FROM employee_salary;
+
+-- 11. Subquery in WHERE (Nested)
+SELECT first_name, last_name, birth_date
+FROM employee_demographics
+WHERE employee_id IN (
+    SELECT employee_id
+    FROM employee_salary
+    WHERE dept_id = (
+        SELECT department_id
+        FROM parks_departments
+        WHERE department_name = 'Public Works'
+    )
+);
+
+-- 12. Window Functions
+SELECT 
+    dem.first_name,
+    dem.gender,
+    sal.salary,
+    AVG(sal.salary) OVER(PARTITION BY dem.gender) AS avg_gender_salary,
+    DENSE_RANK() OVER(PARTITION BY dem.gender ORDER BY sal.salary DESC) AS salary_rank
+FROM employee_demographics AS dem
+JOIN employee_salary AS sal
+    ON dem.employee_id = sal.employee_id;
+
+-- 13. Common Table Expression (CTE)
+WITH Dept_Avg AS (
+    SELECT dept_id, AVG(salary) AS avg_salary
+    FROM employee_salary
+    WHERE dept_id IS NOT NULL
+    GROUP BY dept_id
+)
+SELECT pd.department_name, da.avg_salary
+FROM Dept_Avg AS da
+JOIN parks_departments AS pd
+    ON da.dept_id = pd.department_id
+ORDER BY da.avg_salary DESC;
+
+-- 14. Stored Procedure with Parameter
+DELIMITER $$
+CREATE PROCEDURE get_dept_employees(p_dept_id INT)
+BEGIN
+    SELECT first_name, last_name, occupation, salary
+    FROM employee_salary
+    WHERE dept_id = p_dept_id;
+END $$
+DELIMITER ;
+
+CALL get_dept_employees(1);
+```
+
+</details>
+
+---
